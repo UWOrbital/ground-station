@@ -403,4 +403,3 @@ ALTER TABLE ONLY transactional.telemetry
 
 ALTER TABLE ONLY transactional.telemetry
     ADD CONSTRAINT telemetry_type__fkey FOREIGN KEY (type_) REFERENCES main.telemetry(id) ON UPDATE CASCADE ON DELETE CASCADE;
-
