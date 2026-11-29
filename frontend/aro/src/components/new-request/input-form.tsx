@@ -61,7 +61,7 @@ const InputForm: React.FC<InputFormProps> = ({ handleSubmit, isSubmitting }) => 
         </p>
         <form onSubmit={handleSubmit} className="flex flex-col space-y-6 w-full">
           <div className="flex flex-col w-full">
-            <label className="text-base font-medium text-gray-700 mb-2">Latitude</label>
+            <label className="text-base font-medium text-gray-700 mb-2">Latitude (degrees)</label>
             <input
               type="number"
               name="latitude"
@@ -74,7 +74,7 @@ const InputForm: React.FC<InputFormProps> = ({ handleSubmit, isSubmitting }) => 
           </div>
 
           <div className="flex flex-col w-full">
-            <label className="text-base font-medium text-gray-700 mb-4">Longitude</label>
+            <label className="text-base font-medium text-gray-700 mb-4">Longitude (degrees)</label>
             <input
               type="number"
               name="longitude"
