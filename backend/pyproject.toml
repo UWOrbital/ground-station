@@ -41,10 +41,6 @@ dev = [
     "pre-commit==4.6.0",
 ]
 
-# Not a distributable package: commands run from backend/, so `app` resolves from the cwd.
-[tool.uv]
-package = false
-
 [tool.pytest.ini_options]
 addopts = "-v"
 testpaths = ["tests"]

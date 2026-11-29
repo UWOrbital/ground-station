@@ -17,7 +17,7 @@ When summarizing work to the user, frame what changed in terms of the team missi
 
 Three-part monorepo for UW Orbital's CubeSat ground station:
 
-- `backend/` — FastAPI service (Python 3.12). A standalone uv project: `pyproject.toml`, `uv.lock`, `.venv`, `alembic.ini`, `ruff.toml` and `.python-version` all live in `backend/`, and there is no Python config at the repo root (so future Python projects, e.g. in `interfaces/`, get their own deps). It is not an installable package (`[tool.uv] package = false`); imports are written relative to `backend/` (e.g. `from app.config.lifespan import lifespan`) and resolve because every command runs with `backend/` as the cwd.
+- `backend/` — FastAPI service (Python 3.12). A standalone uv project: `pyproject.toml`, `uv.lock`, `.venv`, `alembic.ini`, `ruff.toml` and `.python-version` all live in `backend/`, and there is no Python config at the repo root (so future Python projects, e.g. in `interfaces/`, get their own deps). It is not an installable package (no `[build-system]`, so uv installs only its deps); imports are written relative to `backend/` (e.g. `from app.config.lifespan import lifespan`) and resolve because every command runs with `backend/` as the cwd.
 - `frontend/aro/` and `frontend/mcc/` — two independent Vite + React 19 + TS apps. ARO (Amateur Radio Operator) is the public-facing app; MCC (Mission Control Center) is the operator app behind Keycloak.
 
 ## Common commands
@@ -91,7 +91,7 @@ The `lifespan` context initializes `fastapi-cache` with an in-memory backend and
 
 `backend/app/config/env_settings/backend_config.py` builds a single `settings` object (class `BackendConfiguration`) by composing `CORSConfig`, `LoggerConfig`, `DatabaseConfig`, `KeycloakConfig`, `AROAuthConfig`, and `EmailConfig`. Each pulls from env vars via pydantic-settings. `python-dotenv`'s `load_dotenv()` runs at import time and searches upward from the calling module, so it finds the repo-root `.env`; the docker compose backend service injects env from the repo-root `.env` plus an override (`GS_DATABASE_LOCATION=host.docker.internal`).
 
-`template.env` documents every variable the backend needs. `KEYCLOAK_CLIENT_SECRET`, ARO Google OAuth, and SMTP secrets are not in the template and must be filled in locally; the Keycloak client secret lives inside `backend/mcc_keycloak/mcc-realm.json`.
+`template.env` documents every variable the backend needs. `KEYCLOAK_CLIENT_SECRET`, ARO Google OAuth, and SMTP secrets are not in the template and must be filled in locally; the Keycloak client secret lives inside `backend/app/mcc_keycloak/mcc-realm.json`.
 
 ### Data layer
 

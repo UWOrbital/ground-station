@@ -11,6 +11,8 @@ services:
       - "8000:8000"
     volumes:
       - ./backend:/app
+      # Mask the host's backend/.venv so `uvicorn --reload` doesn't watch it.
+      - /app/.venv
     env_file:
       - .env
     environment:

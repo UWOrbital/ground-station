@@ -1,22 +1,21 @@
-import asyncio
-import sys
-from collections.abc import Awaitable, Callable
-
-from app.data.database.engine import get_db_session
-from references.utils import add_callsigns, add_main_commands, add_telemetry
-
 """
-To migrate pre-determined datainto your local database,
+To migrate pre-determined data into your local database,
 you can run `uv run python -m references.migrate` from the
 backend/ directory.
 
-Alternatively, you can include `callsigns`, `commands`, or 'telemetries'
+Alternatively, you can include `callsigns`, `commands`, or `telemetries`
 as command arguments to migrate those respective datasets
 individually.
 """
 
-# Import type only for annotating the seeding callables below.
-from sqlmodel.ext.asyncio.session import AsyncSession  # noqa: E402
+import asyncio
+import sys
+from collections.abc import Awaitable, Callable
+
+from sqlmodel.ext.asyncio.session import AsyncSession
+
+from app.data.database.engine import get_db_session
+from references.utils import add_callsigns, add_main_commands, add_telemetry
 
 
 async def _run(seeder: Callable[[AsyncSession], Awaitable[None]]) -> None:
