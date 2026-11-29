@@ -1,7 +1,3 @@
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
 [project]
 name = "backend"
 version = "1.0.0"
@@ -30,7 +26,7 @@ dependencies = [
     "fastapi-mail>=1.6.5",
 ]
 
-# install with `uv sync --extra dev` from the repo root
+# install with `uv sync --extra dev` from backend/
 [project.optional-dependencies]
 dev = [
     # testing
@@ -45,13 +41,13 @@ dev = [
     "pre-commit==4.6.0",
 ]
 
-[tool.hatch.build.targets]
-wheel.packages = ["backend"]
-sdist.only-include = ["backend"]
+# Not a distributable package: commands run from backend/, so `app` resolves from the cwd.
+[tool.uv]
+package = false
 
 [tool.pytest.ini_options]
 addopts = "-v"
-testpaths = ["backend/tests"]
+testpaths = ["tests"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"
 asyncio_default_test_loop_scope = "session"
@@ -60,7 +56,7 @@ markers = [
 ]
 
 [tool.mypy]
-exclude = ["backend/tests/*", "backend/migrations/*", "interfaces/*"]
+exclude = ["^tests/", "^migrations/"]
 strict = true
 plugins = "pydantic.mypy"
 

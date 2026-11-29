@@ -63,11 +63,11 @@ async def migrate_db(db_engine: AsyncEngine) -> None:
     """
 
     # Alembic is the only mechanism that creates the test database schema.
-    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    backend_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     env = os.environ.copy()
     # Engine.url by default censors the password into "***" which breaks things.
     env["SQLALCHEMY_DATABASE_URL"] = db_engine.url.render_as_string(hide_password=False)
-    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=repo_root, env=env, check=True)
+    subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=backend_dir, env=env, check=True)
 
 
 @pytest_asyncio.fixture

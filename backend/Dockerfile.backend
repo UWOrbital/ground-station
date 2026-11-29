@@ -4,19 +4,21 @@ COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock alembic.ini ./
-
-COPY backend/ ./backend/
-
 RUN apt-get update && \
     apt-get install -y --no-install-recommends gcc libc-dev && \
     rm -rf /var/lib/apt/lists/*
 
+# Keep the venv outside /app so the dev bind-mount (./backend:/app) can't shadow it.
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY pyproject.toml uv.lock ./
+
 RUN uv sync --extra dev --frozen
 
-ENV PATH="/app/.venv/bin:$PATH"
+COPY . .
 
 EXPOSE 8000
 
 # Run with multiple workers for better throughput now that the API is async
-CMD ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]
+CMD ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "4"]

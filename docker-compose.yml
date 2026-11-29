@@ -3,18 +3,17 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
     build:
-      context: .
-      dockerfile: backend/Dockerfile.backend
+      context: backend
+      dockerfile: Dockerfile.backend
     # Override the image's production CMD (--workers 4) with hot-reload for local dev.
-    command: ["uvicorn", "backend.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     ports:
       - "8000:8000"
     volumes:
-      - ./backend:/app/backend
+      - ./backend:/app
     env_file:
       - .env
     environment:
-      - PYTHONPATH=/app/backend
       - GS_DATABASE_LOCATION=host.docker.internal
       - KEYCLOAK_URL=http://host.docker.internal:8080
   aro-frontend:

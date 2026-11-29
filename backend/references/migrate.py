@@ -7,8 +7,8 @@ from references.utils import add_callsigns, add_main_commands, add_telemetry
 
 """
 To migrate pre-determined datainto your local database,
-you can run `python3 backend/migrate.py` from the top
-level directory.
+you can run `uv run python -m references.migrate` from the
+backend/ directory.
 
 Alternatively, you can include `callsigns`, `commands`, or 'telemetries'
 as command arguments to migrate those respective datasets

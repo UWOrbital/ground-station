@@ -1,3 +1,3 @@
 [tool.ruff]
-extend = "../../pyproject.toml"
+extend = "../ruff.toml"
 lint.ignore = ["E", "F", "N", "UP", "SIM", "B", "ANN", "A", "D"]
