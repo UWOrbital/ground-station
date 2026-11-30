@@ -1,7 +1,7 @@
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 from app.data.enums.mcc_users import MCCAdminRequestStatus
 from app.data.enums.transactional import CommandStatus
@@ -28,6 +28,24 @@ class UpdateCommandRequest(BaseModel):
     status: Annotated[CommandStatus | None, Field(description="New command lifecycle status")] = None
     type_: Annotated[int | None, Field(description="Replacement MainCommand ID")] = None
     params: Annotated[str | None, Field(description="Replacement serialized command parameters")] = None
+
+
+class CreateSessionRequest(BaseModel):
+    """Request model for creating a manual session."""
+
+    start_time: Annotated[AwareDatetime, Field(description="When the session starts")]
+    end_time: Annotated[AwareDatetime, Field(description="When the session ends")]
+
+
+class UpdateSessionRequest(BaseModel):
+    """
+    Request model for moving a manual session.
+
+    All fields are optional; omitted fields keep their current value.
+    """
+
+    start_time: Annotated[AwareDatetime | None, Field(description="New session start")] = None
+    end_time: Annotated[AwareDatetime | None, Field(description="New session end")] = None
 
 
 class UpdateUserRequest(BaseModel):

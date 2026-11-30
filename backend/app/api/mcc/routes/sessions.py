@@ -4,12 +4,14 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from app.api.mcc.schemas.requests import CreateSessionRequest, UpdateSessionRequest
 from app.api.mcc.schemas.responses import CurrentSessionResponse, SessionResponse, SessionsResponse
+from app.api.mcc.services.scheduling import validate_manual_session_window
 from app.config.data_values import DEFAULT_PAGE_LIMIT, DEFAULT_PAGE_OFFSET, MAX_PAGE_LIMIT
 from app.data.enums.transactional import SessionSource, SessionStatus
 from app.data.repositories.dal import DAL
 from app.data.repositories.repositories import SessionRepository
-from app.exceptions import NotFoundError
+from app.exceptions import InvalidStateError, NotFoundError
 from app.mcc_keycloak.client import keycloak
 
 sessions_router = APIRouter(tags=["MCC", "Sessions"])
@@ -72,3 +74,44 @@ async def get_session_by_id(session_id: UUID, sessions: SessionRepo) -> SessionR
     except ValueError as e:
         raise NotFoundError(str(e)) from e
     return SessionResponse(data=session)
+
+
+@sessions_router.post("/", dependencies=[keycloak.require_admin])
+async def create_session(request: CreateSessionRequest, sessions: SessionRepo) -> SessionResponse:
+    """
+    Create a manual session, e.g. a test session to queue commands against
+
+    :param request: start and end time of the new session
+    :param sessions: injected Session repository
+    :return: the created session
+    """
+    await validate_manual_session_window(request.start_time, request.end_time)
+    session = await sessions.create({**request.model_dump(), "source": SessionSource.MANUAL})
+    return SessionResponse(data=session)
+
+
+@sessions_router.patch("/{session_id}", dependencies=[keycloak.require_admin])
+async def update_session(session_id: UUID, request: UpdateSessionRequest, sessions: SessionRepo) -> SessionResponse:
+    """
+    Move a manual session that has not yet reached its lockout window
+
+    :param session_id: UUID of the session to update
+    :param request: new start and/or end time; omitted fields are unchanged
+    :param sessions: injected Session repository
+    :return: the updated session
+    """
+    try:
+        session = await sessions.get_by_id(session_id)
+    except ValueError as e:
+        raise NotFoundError(str(e)) from e
+    if session.source != SessionSource.MANUAL:
+        raise InvalidStateError("Only manual sessions can be edited")
+    # Statuses only advance at start_time and end_time, so this also covers running and finished sessions
+    if sessions.is_locked_out(session.start_time):
+        raise InvalidStateError("Session is locked out, running, or finished and can no longer be edited")
+
+    start_time = request.start_time or session.start_time
+    end_time = request.end_time or session.end_time
+    await validate_manual_session_window(start_time, end_time, exclude_id=session_id)
+    updated = await sessions.update(session_id, {"start_time": start_time, "end_time": end_time})
+    return SessionResponse(data=updated)
