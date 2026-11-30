@@ -1,15 +1,15 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import Commands from "@/pages/Commands";
-import { useSessionsInRange } from "@/hooks/useSessions";
+import { useSaveSession, useSessionsInRange } from "@/hooks/useSessions";
 import { useMainCommands } from "@/hooks/useMainCommands";
 import { useCommandsBySession, useCreateCommand } from "@/hooks/useCommands";
 import type { Command, MainCommand, Session } from "@/utils/types";
 import { makeSession } from "@/__tests__/testUtils";
 
-vi.mock("@/hooks/useSessions", () => ({ useSessionsInRange: vi.fn() }));
+vi.mock("@/hooks/useSessions", () => ({ useSessionsInRange: vi.fn(), useSaveSession: vi.fn() }));
 vi.mock("@/hooks/useMainCommands", () => ({ useMainCommands: vi.fn() }));
 vi.mock("@/hooks/useCommands", () => ({
   useCommandsBySession: vi.fn(),
@@ -28,6 +28,7 @@ const sessions: Session[] = [
     start_time: "2099-01-02T00:00:00Z",
     end_time: "2099-01-02T00:10:00Z",
     status: "pending",
+    source: "predicted",
   }),
 ];
 
@@ -78,6 +79,10 @@ const setup = ({
   commandsQuery = { data: commands },
 }: { sessionsQuery?: Query; commandsQuery?: Query } = {}) => {
   const mutateAsync = vi.fn().mockResolvedValue({});
+  const saveSession = vi.fn().mockResolvedValue(makeSession({ id: "ses-new" }));
+  vi.mocked(useSaveSession).mockReturnValue({ mutateAsync: saveSession } as unknown as ReturnType<
+    typeof useSaveSession
+  >);
   vi.mocked(useSessionsInRange).mockReturnValue(
     sessionsQuery as ReturnType<typeof useSessionsInRange>,
   );
@@ -98,7 +103,7 @@ const setup = ({
       <Commands />
     </QueryClientProvider>,
   );
-  return { mutateAsync, invalidateQueries };
+  return { mutateAsync, invalidateQueries, saveSession };
 };
 
 describe("Commands Page", () => {
@@ -155,5 +160,44 @@ describe("Commands Page", () => {
       expect.objectContaining({ type_: 1, session_id: "ses-1" }),
     );
     expect(invalidateQueries).toHaveBeenCalledWith({ queryKey: ["commands", "ses-1"] });
+  });
+
+  it("only allows editing manual sessions that are not locked out", async () => {
+    const soon = new Date(Date.now() + 1000).toISOString();
+    setup({
+      sessionsQuery: { data: [...sessions, makeSession({ id: "ses-soon", start_time: soon })] },
+    });
+    const edit = screen.getByRole("button", { name: "Edit session" });
+    expect(edit).toBeEnabled();
+
+    await userEvent.selectOptions(screen.getByRole("combobox"), "ses-2"); // predicted
+    expect(edit).toBeDisabled();
+
+    await userEvent.selectOptions(screen.getByRole("combobox"), "ses-soon"); // locked out
+    expect(edit).toBeDisabled();
+  });
+
+  it("creates a session, then selects it and closes the form", async () => {
+    const { saveSession } = setup();
+
+    await userEvent.click(screen.getByRole("button", { name: "New session" }));
+    fireEvent.change(screen.getByLabelText("Start (local time)"), {
+      target: { value: "2099-03-01T10:00" },
+    });
+    fireEvent.change(screen.getByLabelText("End (local time)"), {
+      target: { value: "2099-03-01T10:30" },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Create" }));
+
+    expect(saveSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: null }));
+    expect(useCommandsBySession).toHaveBeenLastCalledWith("ses-new");
+    expect(screen.queryByRole("button", { name: "Create" })).not.toBeInTheDocument();
+  });
+
+  it("opens the edit form for the selected session", async () => {
+    setup();
+    await userEvent.click(screen.getByRole("button", { name: "Edit session" }));
+    expect(screen.getByText("Edit session", { selector: "legend" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeInTheDocument();
   });
 });

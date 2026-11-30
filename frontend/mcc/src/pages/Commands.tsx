@@ -2,13 +2,16 @@ import { features } from "../components/Table";
 import { createColumnHelper } from "@tanstack/react-table";
 import { useQueryClient } from "@tanstack/react-query";
 import Table from "../components/Table";
-import type { Command } from "../utils/types";
+import type { Command, Session } from "../utils/types";
+import { Button } from "@/components/ui/button";
 import SelectCommand from "./SelectCommand";
 import SendCommand from "./SendCommand";
+import SessionForm from "./SessionForm";
 import { useState, useMemo } from "react";
 import { useSessionsInRange } from "../hooks/useSessions";
 import { useMainCommands } from "../hooks/useMainCommands";
 import { useCommandsBySession } from "../hooks/useCommands";
+import { isSessionLockedOut } from "../utils/lockout";
 
 type CommandRow = {
   id: string;
@@ -69,6 +72,7 @@ function Commands() {
   const queryClient = useQueryClient();
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [selectedCommandId, setSelectedCommandId] = useState<number | null>(null);
+  const [sessionForm, setSessionForm] = useState<"create" | "edit" | null>(null);
 
   // Pin the query window per mount so renders do not trigger new requests.
   const [{ past30Min, in72Hours }] = useState(() => {
@@ -115,18 +119,29 @@ function Commands() {
 
   const selectedSession = sessions.find((s) => s.id === selectedSessionId) ?? null;
   const selectedMainCommand = mainCommands.find((mc) => mc.id === selectedCommandId) ?? null;
+  // Predicted sessions are managed by the pass predictor; the backend refuses edits to them too.
+  const canEditSession =
+    selectedSession?.source === "manual" && !isSessionLockedOut(selectedSession.start_time);
 
   const handleSubmitted = () => {
     queryClient.invalidateQueries({ queryKey: ["commands", selectedSessionId] });
   };
 
+  const handleSessionSaved = (session: Session) => {
+    setSelectedSessionId(session.id);
+    setSessionForm(null);
+  };
+
   return (
     <div>
-      <div className="flex justify-center pt-6">
+      <div className="flex justify-center gap-2 pt-6">
         <select
           className="bg-gray-800 text-white px-3 py-2 rounded-md border border-gray-600"
           value={selectedSessionId ?? ""}
-          onChange={(e) => setSelectedSessionId(e.target.value || null)}
+          onChange={(e) => {
+            setSelectedSessionId(e.target.value || null);
+            setSessionForm(null);
+          }}
         >
           <option value="" disabled>
             Select a session
@@ -137,11 +152,25 @@ function Commands() {
             </option>
           ))}
         </select>
+        <Button variant="outline" onClick={() => setSessionForm("create")}>
+          New session
+        </Button>
+        <Button variant="outline" onClick={() => setSessionForm("edit")} disabled={!canEditSession}>
+          Edit session
+        </Button>
       </div>
 
       {error && <p className="text-red-400 text-center mt-4">{error}</p>}
 
       <div className="w-full flex justify-center items-start gap-10 pt-6">
+        {sessionForm && (
+          <SessionForm
+            key={sessionForm}
+            session={sessionForm === "edit" ? selectedSession : null}
+            onSaved={handleSessionSaved}
+            onCancel={() => setSessionForm(null)}
+          />
+        )}
         {selectedCommandId && (
           <SendCommand
             mainCommand={selectedMainCommand}

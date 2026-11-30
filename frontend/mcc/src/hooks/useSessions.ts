@@ -1,9 +1,18 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { API_BASE_URL, jsonHeaders, parseOrThrow } from "@/lib/apiClient";
 import type { Session } from "@/utils/types";
 
 interface SessionsResponse {
   data: Session[];
+}
+
+interface SessionResponse {
+  data: Session;
+}
+
+export interface SessionWindow {
+  start_time?: string;
+  end_time?: string;
 }
 
 /**
@@ -45,5 +54,40 @@ export const useSessionsInRange = (startAfter: Date, startBefore: Date, limit: n
     queryKey: ["sessions", startAfter.toISOString(), startBefore.toISOString(), limit],
     queryFn: () => fetchSessionsInRange(startAfter, startBefore, limit),
     refetchInterval: SESSIONS_POLL_INTERVAL_MS,
+  });
+};
+
+/**
+ * @brief Create a manual session, or move an existing one.
+ * @param sessionId id of the session to update, or null to create a new one.
+ * @param payload ISO start/end times; omitted fields are unchanged on update.
+ * @return the created or updated session.
+ */
+async function saveSession(sessionId: string | null, payload: SessionWindow): Promise<Session> {
+  const res = await fetch(`${API_BASE_URL}/sessions/${sessionId ?? ""}`, {
+    method: sessionId ? "PATCH" : "POST",
+    credentials: "include",
+    headers: jsonHeaders(),
+    body: JSON.stringify(payload),
+  });
+  const json = await parseOrThrow<SessionResponse>(res);
+  return json.data;
+}
+
+/**
+ * @brief React Query mutation hook that creates or updates a manual session.
+ *
+ * On success it invalidates all session lists so dropdowns refresh.
+ *
+ * @return useMutation result object; call mutateAsync with the session id (null to create) and payload.
+ */
+export const useSaveSession = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, payload }: { sessionId: string | null; payload: SessionWindow }) =>
+      saveSession(sessionId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["sessions"] });
+    },
   });
 };
