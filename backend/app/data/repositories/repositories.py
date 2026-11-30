@@ -284,14 +284,29 @@ class SessionRepository(AbstractRepository[Session, UUID]):
             query = select(Session).where(Session.end_time > reference).order_by(col(Session.start_time).asc()).limit(1)
             return (await db.exec(query)).first()
 
-    def is_locked_out(self, session: Session) -> bool:
+    async def has_overlap(self, start_time: datetime, end_time: datetime, exclude_id: UUID | None = None) -> bool:
         """
-        Checks whether the given session is within its lockout window.
+        Checks whether any session overlaps the given time window. Sessions that only touch it do not overlap.
 
-        :param session: Target session.
+        :param start_time: start of the window
+        :param end_time: end of the window
+        :param exclude_id: session to ignore, e.g. the one being edited
+        :return: True if another session overlaps the window, False otherwise
+        """
+        async with get_db_session() as db:
+            query = select(Session.id).where(Session.start_time < end_time, Session.end_time > start_time)
+            if exclude_id:
+                query = query.where(Session.id != exclude_id)
+            return (await db.exec(query.limit(1))).first() is not None
+
+    def is_locked_out(self, start_time: datetime) -> bool:
+        """
+        Checks whether a session starting at the given time is within its lockout window.
+
+        :param start_time: start time of the session
         :return: True if the session is locked out, False otherwise.
-        :raises ValueError: if no session with the given ID exists."""
-        lockout_start = session.start_time - timedelta(seconds=SESSION_LOCKOUT_SECONDS)
+        """
+        lockout_start = start_time - timedelta(seconds=SESSION_LOCKOUT_SECONDS)
         return datetime.now(UTC) >= lockout_start
 
 

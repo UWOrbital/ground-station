@@ -1,7 +1,9 @@
 from collections.abc import AsyncGenerator, Callable
 from datetime import UTC, datetime, timedelta
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
+import pytest
 import pytest_asyncio
 from app.config.data_values import MAX_PAGE_LIMIT
 from app.data.enums.transactional import SessionStatus
@@ -38,6 +40,18 @@ async def client(mcc_user: MCCUsers) -> AsyncGenerator[AsyncClient, None]:
     """
     app.dependency_overrides[keycloak.get_current_user] = lambda: mcc_user
     app.dependency_overrides[keycloak.authenticate] = lambda: {}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        yield ac
+    app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def admin_client() -> AsyncGenerator[AsyncClient, None]:
+    """AsyncClient authenticated as an MCC admin.
+
+    :return: an admin-authenticated client
+    """
+    app.dependency_overrides[keycloak.get_current_admin] = lambda: None
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         yield ac
     app.dependency_overrides.clear()
@@ -249,6 +263,132 @@ async def test_get_session_by_id_invalid_uuid(client: AsyncClient) -> None:
     assert response.status_code == 422
 
 
+# ------------------------------------------------------POST /sessions/------------------------------------------------------ #
+
+
+def _window(start_offset: timedelta, minutes: int = 10) -> dict[str, str]:
+    """Build a JSON session window starting relative to now.
+
+    :param start_offset: start time relative to the current time
+    :param minutes: window length in minutes
+    :return: start_time/end_time as ISO strings
+    """
+    start = datetime.now(UTC) + start_offset
+    return {"start_time": start.isoformat(), "end_time": (start + timedelta(minutes=minutes)).isoformat()}
+
+
+async def test_create_session(admin_client: AsyncClient) -> None:
+    body = _window(timedelta(hours=1))
+
+    response = await admin_client.post(SESSIONS_URL, json=body)
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["source"] == "manual"
+    assert data["status"] == "pending"
+    assert datetime.fromisoformat(data["start_time"]) == datetime.fromisoformat(body["start_time"])
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        _window(timedelta(hours=1), minutes=0),  # start == end
+        _window(timedelta(seconds=5)),  # starts inside the lockout window
+        {"start_time": "2030-01-01T10:00:00", "end_time": "2030-01-01T11:00:00"},  # no timezone
+        {"start_time": _window(timedelta(hours=1))["start_time"]},  # missing end_time
+    ],
+)
+async def test_create_session_invalid_window(admin_client: AsyncClient, body: dict[str, str]) -> None:
+    response = await admin_client.post(SESSIONS_URL, json=body)
+    assert response.status_code == 422
+
+
+async def test_create_session_overlap(
+    admin_client: AsyncClient, db_session: AsyncSession, make_predicted_session: Callable[..., Session]
+) -> None:
+    """Overlapping either a manual or a predicted session is a conflict."""
+    await _add_session(db_session, timedelta(hours=1))
+    db_session.add(make_predicted_session(datetime.now(UTC) + timedelta(hours=3)))
+    await db_session.commit()
+
+    for offset in (timedelta(hours=1, minutes=5), timedelta(hours=3, minutes=5)):
+        response = await admin_client.post(SESSIONS_URL, json=_window(offset))
+        assert response.status_code == 409, offset
+
+
+# --------------------------------------------------PATCH /sessions/{session_id}-------------------------------------------------- #
+
+
+async def test_update_session_partial(admin_client: AsyncClient, db_session: AsyncSession) -> None:
+    """Only the given field changes, and the session does not overlap its own old window."""
+    session = await _add_session(db_session, timedelta(hours=1))
+    original_start = session.start_time
+    new_end = session.end_time + timedelta(minutes=5)
+
+    response = await admin_client.patch(f"{SESSIONS_URL}{session.id}", json={"end_time": new_end.isoformat()})
+
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert datetime.fromisoformat(data["start_time"]) == original_start
+    assert datetime.fromisoformat(data["end_time"]) == new_end
+
+
+async def test_update_session_not_found(admin_client: AsyncClient) -> None:
+    response = await admin_client.patch(f"{SESSIONS_URL}{uuid4()}", json=_window(timedelta(hours=1)))
+    assert response.status_code == 404
+
+
+async def test_update_session_invalid_window(admin_client: AsyncClient, db_session: AsyncSession) -> None:
+    """The merged window is validated: moving the end before the current start is rejected."""
+    session = await _add_session(db_session, timedelta(hours=1))
+    end = session.start_time - timedelta(minutes=1)
+
+    response = await admin_client.patch(f"{SESSIONS_URL}{session.id}", json={"end_time": end.isoformat()})
+
+    assert response.status_code == 422
+
+
+async def test_update_session_overlap(admin_client: AsyncClient, db_session: AsyncSession) -> None:
+    session = await _add_session(db_session, timedelta(hours=1))
+    other = await _add_session(db_session, timedelta(hours=2))
+
+    response = await admin_client.patch(
+        f"{SESSIONS_URL}{session.id}", json={"end_time": (other.start_time + timedelta(minutes=1)).isoformat()}
+    )
+
+    assert response.status_code == 409
+
+
+async def test_update_predicted_session_refused(
+    admin_client: AsyncClient, db_session: AsyncSession, make_predicted_session: Callable[..., Session]
+) -> None:
+    predicted = make_predicted_session(datetime.now(UTC) + timedelta(hours=1))
+    db_session.add(predicted)
+    await db_session.commit()
+
+    response = await admin_client.patch(f"{SESSIONS_URL}{predicted.id}", json=_window(timedelta(hours=5)))
+
+    assert response.status_code == 409
+
+
+@pytest.mark.parametrize(
+    "start_offset",
+    [
+        timedelta(seconds=5),  # locked out
+        timedelta(minutes=-2),  # running
+        timedelta(hours=-1),  # finished
+    ],
+)
+async def test_update_frozen_session_refused(
+    admin_client: AsyncClient, db_session: AsyncSession, start_offset: timedelta
+) -> None:
+    session = await _add_session(db_session, start_offset)
+
+    response = await admin_client.patch(f"{SESSIONS_URL}{session.id}", json=_window(timedelta(hours=5)))
+
+    assert response.status_code == 409
+
+
 # --------------------------------------------------------------Auth-------------------------------------------------------------- #
 
 
@@ -257,3 +397,19 @@ def test_session_endpoints_require_auth() -> None:
     for path in ("", "current", str(uuid4())):
         response = unauthenticated.get(f"{SESSIONS_URL}{path}", follow_redirects=False)
         assert response.status_code == 401, path
+    for response in (
+        unauthenticated.post(SESSIONS_URL, json=_window(timedelta(hours=1))),
+        unauthenticated.patch(f"{SESSIONS_URL}{uuid4()}", json=_window(timedelta(hours=1))),
+    ):
+        assert response.status_code == 401
+
+
+async def test_session_writes_require_admin() -> None:
+    """An authenticated non-admin user cannot create or edit sessions."""
+    with patch.object(keycloak, "authenticate", new_callable=AsyncMock, return_value={"sub": str(uuid4())}):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            created = await ac.post(SESSIONS_URL, json=_window(timedelta(hours=1)))
+            updated = await ac.patch(f"{SESSIONS_URL}{uuid4()}", json=_window(timedelta(hours=1)))
+
+    assert created.status_code == 403
+    assert updated.status_code == 403

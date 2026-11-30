@@ -37,6 +37,22 @@ def test_dal_registers_session_repositories() -> None:
     assert DAL.orbit_elements is OrbitElementRepository
 
 
+# ----------------------------------------------SessionRepository.has_overlap---------------------------------------------- #
+
+
+async def test_has_overlap(db_session: AsyncSession) -> None:
+    """Overlap is strict: touching windows do not overlap, and the excluded session is ignored."""
+    existing = _manual(NOW)
+    await _save(db_session, existing)
+    repo = DAL.sessions()
+
+    assert await repo.has_overlap(NOW + timedelta(minutes=5), NOW + timedelta(minutes=15))
+    assert await repo.has_overlap(NOW - timedelta(minutes=5), NOW + timedelta(minutes=30))
+    assert not await repo.has_overlap(existing.end_time, existing.end_time + timedelta(minutes=10))
+    assert not await repo.has_overlap(NOW - timedelta(minutes=10), NOW)
+    assert not await repo.has_overlap(NOW, existing.end_time, exclude_id=existing.id)
+
+
 # ----------------------------------------------SessionRepository.get_in_range---------------------------------------------- #
 
 
