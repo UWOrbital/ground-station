@@ -17,37 +17,39 @@ When summarizing work to the user, frame what changed in terms of the team missi
 
 Three-part monorepo for UW Orbital's CubeSat ground station:
 
-- `backend/` — FastAPI service (Python 3.12, packaged as `backend` via setuptools). Imports inside the backend are written as if `backend/` is on `sys.path` (e.g. `from app.config.lifespan import lifespan`, `from app.config.env_settings.backend_config import settings`). The backend package is installed editable via `uv sync --extra dev`, so the `pyproject.toml` at the repo root configure tooling for the backend only.
+- `backend/` — FastAPI service (Python 3.12). A standalone uv project: `pyproject.toml`, `uv.lock`, `.venv`, `alembic.ini`, `ruff.toml` and `.python-version` all live in `backend/`, and there is no Python config at the repo root (so future Python projects, e.g. in `interfaces/`, get their own deps). It is not an installable package (no `[build-system]`, so uv installs only its deps); imports are written relative to `backend/` (e.g. `from app.config.lifespan import lifespan`) and resolve because every command runs with `backend/` as the cwd.
 - `frontend/aro/` and `frontend/mcc/` — two independent Vite + React 19 + TS apps. ARO (Amateur Radio Operator) is the public-facing app; MCC (Mission Control Center) is the operator app behind Keycloak.
 
 ## Common commands
 
-All Python commands assume `uv` is installed and the venv is synced (`uv sync --extra dev` from repo root).
+All Python commands run **from `backend/`** and assume `uv` is installed and the venv is synced (`uv sync --extra dev`).
 
 ### Backend
 
 ```sh
-# Run the dev server (from repo root)
-uv run fastapi dev backend/main.py
+cd backend
+
+# Run the dev server
+uv run fastapi dev main.py
 
 # Seed reference data (callsigns, main commands, telemetries) into the local DB
-uv run python backend/migrate.py            # all three
-uv run python backend/migrate.py callsigns  # one of: callsigns | commands | telemetries
+uv run python -m references.migrate            # all three
+uv run python -m references.migrate callsigns  # one of: callsigns | commands | telemetries
 
-# DB schema migrations (run from repo root, where alembic.ini lives)
+# DB schema migrations
 uv run alembic upgrade head
 uv run alembic revision --autogenerate -m "msg"
 
-# Tests — pytest is configured with testpaths = ["backend/tests"] in pyproject.toml.
+# Tests — pytest is configured with testpaths = ["tests"] in backend/pyproject.toml.
 # backend/tests/conftest.py spins up a throwaway Postgres via testcontainers (per session)
 # and runs `alembic upgrade head` inside it, so Docker must be running but the dev DB is NOT
 # touched. Each test runs in an outer transaction that is rolled back on teardown.
 uv run pytest                                              # full suite
-uv run pytest backend/tests/test_abstract_wrapper.py      # one file
-uv run pytest backend/tests/test_abstract_wrapper.py::test_create  # one test
+uv run pytest tests/test_abstract_wrapper.py      # one file
+uv run pytest tests/test_abstract_wrapper.py::test_create  # one test
 uv run pytest -k "expression"                              # by name
 
-# Type checking and lint (CI runs `mypy .` from the repo root in strict mode)
+# Type checking and lint (CI runs `mypy .` from backend/ in strict mode)
 uv run mypy .
 uv run ruff check .
 uv run ruff format .
@@ -67,13 +69,13 @@ npm run test      # vitest
 
 ### Docker dev environment
 
-Keycloak is decoupled into its own `docker-compose.keycloak.yml` (mirrors an external Keycloak). `start.sh` brings Keycloak up, waits for the `mcc` realm to import, then starts the main stack. `docker-compose.yml` brings up backend + both frontends + db. The backend reads `.env` at the repo root (not `backend/.env`). Run from the repo root:
+Keycloak is decoupled into its own `backend/docker-compose.keycloak.yml` (mirrors an external Keycloak). `start.sh` brings Keycloak up, waits for the `mcc` realm to import, then starts the main stack. `docker-compose.yml` (repo root) brings up backend + both frontends + db; the backend image builds with `backend/` as its context and keeps its venv in `/opt/venv` so the `./backend:/app` bind-mount can't shadow it. The backend reads `.env` at the repo root (not `backend/.env`). Run `start.sh` from the repo root:
 
 ```sh
 ./start.sh          # keycloak stack, then the main stack
 ```
 
-`KEYCLOAK_URL` is a single field defaulting to `http://localhost:8080` — right for a host-run backend (`uv run fastapi dev`), the browser, and CI, so no host-file edits there. The dockerized api service overrides it to `http://host.docker.internal:8080` (via `environment:` + `extra_hosts: host.docker.internal:host-gateway`), mirroring `GS_DATABASE_LOCATION`. Only that full-`docker compose up` path needs `127.0.0.1 host.docker.internal` in the browser's `/etc/hosts` (Docker Desktop often adds it already).
+`KEYCLOAK_URL` is a single field defaulting to `http://localhost:8080` — right for a host-run backend (`uv run fastapi dev main.py`), the browser, and CI, so no host-file edits there. The dockerized api service overrides it to `http://host.docker.internal:8080` (via `environment:` + `extra_hosts: host.docker.internal:host-gateway`), mirroring `GS_DATABASE_LOCATION`. Only that full-`docker compose up` path needs `127.0.0.1 host.docker.internal` in the browser's `/etc/hosts` (Docker Desktop often adds it already).
 
 ## Architecture notes
 
@@ -87,9 +89,9 @@ The `lifespan` context initializes `fastapi-cache` with an in-memory backend and
 
 ### Configuration
 
-`backend/app/config/env_settings/backend_config.py` builds a single `settings` object (class `BackendConfiguration`) by composing `CORSConfig`, `LoggerConfig`, `DatabaseConfig`, `KeycloakConfig`, `AROAuthConfig`, and `EmailConfig`. Each pulls from env vars via pydantic-settings. `python-dotenv`'s `load_dotenv()` runs at import time — when running from the repo root it finds `backend/.env` via the working dir; the docker compose backend service injects env from the repo-root `.env` plus an override (`GS_DATABASE_LOCATION=host.docker.internal`).
+`backend/app/config/env_settings/backend_config.py` builds a single `settings` object (class `BackendConfiguration`) by composing `CORSConfig`, `LoggerConfig`, `DatabaseConfig`, `KeycloakConfig`, `AROAuthConfig`, and `EmailConfig`. Each pulls from env vars via pydantic-settings. `python-dotenv`'s `load_dotenv()` runs at import time and searches upward from the calling module, so it finds the repo-root `.env`; the docker compose backend service injects env from the repo-root `.env` plus an override (`GS_DATABASE_LOCATION=host.docker.internal`).
 
-`template.env` documents every variable the backend needs. `KEYCLOAK_CLIENT_SECRET`, ARO Google OAuth, and SMTP secrets are not in the template and must be filled in locally; the Keycloak client secret lives inside `backend/mcc_keycloak/mcc-realm.json`.
+`template.env` documents every variable the backend needs. `KEYCLOAK_CLIENT_SECRET`, ARO Google OAuth, and SMTP secrets are not in the template and must be filled in locally; the Keycloak client secret lives inside `backend/app/mcc_keycloak/mcc-realm.json`.
 
 ### Data layer
 

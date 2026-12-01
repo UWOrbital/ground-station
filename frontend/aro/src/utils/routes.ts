@@ -15,12 +15,8 @@ export const NAVIGATION_LINKS: Route[] = [
     url: "/",
   },
   {
-    text: "New",
+    text: "New Request",
     url: "/new-request",
     requiresAuth: true,
-  },
-  {
-    text: "Requests",
-    url: "/requests",
   },
 ];

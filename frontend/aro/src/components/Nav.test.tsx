@@ -30,15 +30,17 @@ describe("Nav", () => {
   it("renders public navigation links and Login when signed out", () => {
     renderNav({ status: "signedOut" });
     expect(screen.getByText("Home")).toBeInTheDocument();
-    expect(screen.getByText("Requests")).toBeInTheDocument();
-    expect(screen.queryByText("New")).not.toBeInTheDocument();
+    expect(screen.queryByText("New Request")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
     expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument();
   });
 
-  it("shows New and Profile instead of Login when signed in", () => {
+  it("shows New Request and Profile instead of Login when signed in", () => {
     renderNav({ status: "signedIn" });
-    expect(screen.getByRole("link", { name: "New" })).toHaveAttribute("href", "/new-request");
+    expect(screen.getByRole("link", { name: "New Request" })).toHaveAttribute(
+      "href",
+      "/new-request",
+    );
     expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
       "href",
       "/profile/settings",

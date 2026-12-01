@@ -1,4 +1,5 @@
 import csv
+from pathlib import Path
 
 from app.data.models.main_models import MainCommand
 
@@ -6,9 +7,11 @@ from app.data.models.main_models import MainCommand
 # TODO: Pull this from a config file so that it's synced with the OBC
 def main_commands() -> list[MainCommand]:
     """
-    Returns the list of main commands
+    Returns the list of main commands, read from the bundled CSV.
+
+    :return: one model instance per CSV row.
     """
-    with open("backend/references/csvs/main_commands.csv", newline="") as csvfile:
+    with open(Path(__file__).parent / "csvs" / "main_commands.csv", newline="") as csvfile:
         file = csv.reader(csvfile)
         return [
             MainCommand(

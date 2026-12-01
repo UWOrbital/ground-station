@@ -5,6 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 import App from "./App";
 import { accessTokenStore } from "@/lib/authToken";
 import { createQueryWrapper, jsonResponse, mockFetchByPath, tokenBody } from "@/hooks/testUtils";
+import { NAVIGATION_LINKS } from "@/utils/routes";
 
 const signedOut = { "/auth/rotate_tokens": jsonResponse(401) };
 
@@ -76,8 +77,15 @@ describe("App", () => {
     renderAppAt("/profile/settings", signedIn);
     expect(await screen.findByLabelText("Callsign")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Profile" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "New" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "New Request" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
+  });
+
+  it.each(NAVIGATION_LINKS)("does not 404 on the $text nav link", async ({ url }) => {
+    renderAppAt(url, signedIn);
+    // Wait for auth to settle so protected pages have rendered
+    expect(await screen.findByRole("link", { name: "Profile" })).toBeInTheDocument();
+    expect(screen.queryByText("lost in space . . .")).not.toBeInTheDocument();
   });
 
   it("offers a retry instead of the login page when the backend is down", async () => {

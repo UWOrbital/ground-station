@@ -7,7 +7,7 @@
 # Usage: ./start.sh
 set -euo pipefail
 
-KEYCLOAK_COMPOSE="docker-compose.keycloak.yml"
+KEYCLOAK_COMPOSE="backend/docker-compose.keycloak.yml"
 # Realm discovery endpoint; a 200 here means the realm has finished importing,
 # not just that the port is open.
 KEYCLOAK_READY_URL="http://localhost:8080/realms/mcc/.well-known/openid-configuration"
