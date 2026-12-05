@@ -137,3 +137,6 @@ async def test_forgot_password_sends_html_and_text_email(
     assert email.html is not None and token in email.html
     assert "Hi Reset," in email.text
     assert "Reset" in email.html
+    # The email links straight to the reset-password page, carrying the token in the URL.
+    assert f"/reset-password?token={token}" in email.text
+    assert f"/reset-password?token={token}" in email.html

@@ -5,11 +5,13 @@ from app.utils.email import render_email_template
 
 
 def test_reset_password_template_fills_placeholders() -> None:
-    """The reset template substitutes the user's name and token."""
-    html = render_email_template("reset_password.html", name="Jane Doe", token="abc.def.ghi")
+    """The reset template substitutes the user's name, token, and reset link."""
+    link = "https://aro.test/reset-password?token=abc.def.ghi"
+    html = render_email_template("reset_password.html", name="Jane Doe", token="abc.def.ghi", link=link)
 
     assert "Jane Doe" in html
     assert "abc.def.ghi" in html
+    assert link in html
     assert "{{" not in html
 
 
