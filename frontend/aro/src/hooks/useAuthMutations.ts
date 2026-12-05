@@ -122,3 +122,27 @@ async function postForgotPassword(email: string): Promise<void> {
 }
 
 export const useForgotPassword = () => useMutation({ mutationFn: postForgotPassword });
+
+async function postResetPassword({
+  token,
+  password,
+}: {
+  token: string;
+  password: string;
+}): Promise<void> {
+  const res = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+    method: "POST",
+    headers: jsonHeaders(),
+    body: JSON.stringify({ token, password }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, errorMessage(body, res.status));
+  }
+}
+
+/**
+ * @brief Mutation hook that resets an ARO user's password with the emailed token.
+ * @return useMutation result object; call `mutate({ token, password })`.
+ */
+export const useResetPassword = () => useMutation({ mutationFn: postResetPassword });
