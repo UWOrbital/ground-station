@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { BrowserRouter } from "react-router-dom";
 import "@testing-library/jest-dom";
 import Nav from "./Nav";
@@ -27,38 +27,43 @@ describe("Nav", () => {
     expect(screen.getByAltText("orbital-logo")).toBeInTheDocument();
   });
 
-  it("renders public navigation links and Login when signed out", () => {
+  it("renders public navigation links, Login, and Sign Up when signed out", () => {
     renderNav({ status: "signedOut" });
     expect(screen.getByText("Home")).toBeInTheDocument();
     expect(screen.queryByText("New Request")).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Login" })).toHaveAttribute("href", "/login");
-    expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign Up" })).toHaveAttribute("href", "/sign-up");
+    expect(screen.queryByRole("button", { name: "Logout" })).not.toBeInTheDocument();
   });
 
-  it("shows New Request and Profile instead of Login when signed in", () => {
-    renderNav({ status: "signedIn" });
+  it("shows New Request and Logout instead of Login/Sign Up when signed in", () => {
+    const logout = vi.fn().mockResolvedValue(undefined);
+    renderNav({ status: "signedIn", logout });
     expect(screen.getByRole("link", { name: "New Request" })).toHaveAttribute(
       "href",
       "/new-request",
     );
-    expect(screen.getByRole("link", { name: "Profile" })).toHaveAttribute(
-      "href",
-      "/profile/settings",
-    );
+    const logoutButton = screen.getByRole("button", { name: "Logout" });
+    expect(logoutButton).toBeInTheDocument();
+    fireEvent.click(logoutButton);
+    expect(logout).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign Up" })).not.toBeInTheDocument();
   });
 
-  it("shows neither Login nor Profile while the auth check is in flight", () => {
+  it("shows neither Login/Sign Up nor Logout while the auth check is in flight", () => {
     renderNav({ status: "loading" });
     expect(screen.getByText("Home")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign Up" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Logout" })).not.toBeInTheDocument();
   });
 
-  it("shows neither Login nor Profile when the backend can't be reached", () => {
+  it("shows neither Login/Sign Up nor Logout when the backend can't be reached", () => {
     renderNav({ status: "unavailable" });
     expect(screen.getByText("Home")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "Profile" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sign Up" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Logout" })).not.toBeInTheDocument();
   });
 });
