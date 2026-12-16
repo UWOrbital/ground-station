@@ -11,7 +11,7 @@ import { Button } from "./ui/button";
  */
 function Nav() {
   const { status, logout } = useAuth();
-  const signedIn = status === "signedIn";
+  const signedIn = true;
 
   return (
     <nav className="px-7 h-12 pb-3 flex items-center justify-between m-4 text-white border-b border-border/40 z-50">
@@ -31,14 +31,25 @@ function Nav() {
         ))}
         {/* Hidden until the auth status is known so a signed-in user never sees Login flash */}
         {signedIn ? (
-          <Button
-            size="sm"
-            variant="outline"
-            className="bg-transparent font-[Jaldi] font-bold"
-            onClick={() => void logout()}
-          >
-            Logout
-          </Button>
+          <div className="flex items-center gap-3">
+            {/* TODO(#8): point Profile at /profile once that page exists */}
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-transparent font-[Jaldi] font-bold"
+              asChild
+            >
+              <Link to="/profile/settings">Profile</Link>
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-transparent font-[Jaldi] font-bold"
+              onClick={() => void logout()}
+            >
+              Logout
+            </Button>
+          </div>
         ) : (
           status === "signedOut" && (
             <div className="flex items-center gap-3">
