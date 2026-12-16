@@ -11,7 +11,7 @@ import { Button } from "./ui/button";
  */
 function Nav() {
   const { status, logout } = useAuth();
-  const signedIn = true;
+  const signedIn = status === "signedIn";
 
   return (
     <nav className="px-7 h-12 pb-3 flex items-center justify-between m-4 text-white border-b border-border/40 z-50">
