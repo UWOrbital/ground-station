@@ -3,13 +3,14 @@ import orbital_logo from "../assets/orbital_logo.png";
 // import { CSS_VARIABLES } from "../utils/themes";
 import { NAVIGATION_LINKS } from "../utils/routes";
 import { useAuth } from "../contexts/AuthContext";
+import { Button } from "./ui/button";
 
 /**
  * @brief Nav component displaying the navigation bar
  * @return tsx element of Nav component
  */
 function Nav() {
-  const { status } = useAuth();
+  const { status, logout } = useAuth();
   const signedIn = status === "signedIn";
 
   return (
@@ -29,15 +30,47 @@ function Nav() {
           </Link>
         ))}
         {/* Hidden until the auth status is known so a signed-in user never sees Login flash */}
-        {(signedIn || status === "signedOut") && (
-          <div className="border-1 border-white rounded-xl py-2 px-4 hover:bg-white hover:text-black">
+        {signedIn ? (
+          <div className="flex items-center gap-3">
             {/* TODO(#8): point Profile at /profile once that page exists */}
-            {signedIn ? (
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-transparent font-[Jaldi] font-bold"
+              asChild
+            >
               <Link to="/profile/settings">Profile</Link>
-            ) : (
-              <Link to="/login">Login</Link>
-            )}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="bg-transparent font-[Jaldi] font-bold"
+              onClick={() => void logout()}
+            >
+              Logout
+            </Button>
           </div>
+        ) : (
+          status === "signedOut" && (
+            <div className="flex items-center gap-3">
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-transparent font-[Jaldi] font-bold"
+                asChild
+              >
+                <Link to="/login">Login</Link>
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="bg-white text-black hover:bg-white/90 font-[Jaldi] font-bold"
+                asChild
+              >
+                <Link to="/sign-up">Sign Up</Link>
+              </Button>
+            </div>
+          )
         )}
       </div>
     </nav>
