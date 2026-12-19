@@ -49,7 +49,7 @@ function Requests() {
    */
   function renderActions(request: PictureRequest) {
     const deleteOperation = request.operations.delete;
-    if (!deleteOperation) return <span className="text-gray-400">—</span>;
+    if (!deleteOperation) return <span className="text-gray-400">Deletion Window Closed</span>;
 
     const isDeleting = deleteRequest.isPending && deleteRequest.variables === deleteOperation.url;
     return (
