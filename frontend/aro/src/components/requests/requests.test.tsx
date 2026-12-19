@@ -9,6 +9,7 @@ import toastService from "@/services/Toast.service";
 import Requests from "./requests";
 
 const DELETE_URL = "http://localhost:8000/api/aro/requests/aaaa";
+const DOWNLOAD_URL = "http://localhost:8000/api/aro/requests/aaaa/packet";
 
 /**
  * @brief Build a picture request list item with sensible defaults.
@@ -179,5 +180,115 @@ describe("Requests", () => {
 
     expect(await screen.findByText("Deletion Window Closed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
+
+  describe("download", () => {
+    let savedNames: string[];
+
+    beforeEach(() => {
+      // jsdom implements neither object URLs nor navigation on anchor clicks.
+      Object.assign(URL, { createObjectURL: vi.fn(() => "blob:fake"), revokeObjectURL: vi.fn() });
+      savedNames = [];
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        savedNames.push(this.download);
+      });
+    });
+
+    afterEach(() => {
+      const urlStatics = URL as unknown as Record<string, unknown>;
+      delete urlStatics.createObjectURL;
+      delete urlStatics.revokeObjectURL;
+    });
+
+    it("shows Download only for requests the backend marks downloadable", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        listResponse([
+          makeRequest({ id: "aaaa", operations: { download: { url: DOWNLOAD_URL } } }),
+          // Has a packet id, but no download operation: must not be downloadable.
+          makeRequest({ id: "bbbb", latitude: 10, packet_id: "pppp", operations: {} }),
+        ]),
+      );
+      renderPage();
+
+      const rows = await screen.findAllByRole("row");
+      expect(rows).toHaveLength(3);
+      expect(within(rows[1]).getByRole("button", { name: "Download" })).toBeInTheDocument();
+      expect(within(rows[2]).queryByRole("button", { name: "Download" })).not.toBeInTheDocument();
+    });
+
+    it("shows Download alongside the closed message when the request can't be deleted", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        listResponse([makeRequest({ operations: { download: { url: DOWNLOAD_URL } } })]),
+      );
+      renderPage();
+
+      expect(await screen.findByRole("button", { name: "Download" })).toBeInTheDocument();
+      expect(screen.getByText("Deletion Window Closed")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+    });
+
+    it("shows both actions when the backend allows both", async () => {
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        listResponse([
+          makeRequest({
+            operations: {
+              download: { url: DOWNLOAD_URL },
+              delete: { url: DELETE_URL, deletable_until: "2026-01-01T00:10:00Z" },
+            },
+          }),
+        ]),
+      );
+      renderPage();
+
+      expect(await screen.findByRole("button", { name: "Download" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Delete" })).toBeInTheDocument();
+      expect(screen.queryByText("Deletion Window Closed")).not.toBeInTheDocument();
+    });
+
+    it("downloads through the advertised URL and saves the backend's filename", async () => {
+      const user = userEvent.setup();
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          listResponse([makeRequest({ operations: { download: { url: DOWNLOAD_URL } } })]),
+        )
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          headers: new Headers({
+            "Content-Disposition": 'attachment; filename="request-aaaa.bin"',
+          }),
+          blob: async () => new Blob([new Uint8Array([1, 2, 3])]),
+        } as Response);
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Download" }));
+
+      await vi.waitFor(() => expect(savedNames).toEqual(["request-aaaa.bin"]));
+      expect(String(fetchSpy.mock.calls[1][0])).toBe(DOWNLOAD_URL);
+      expect((fetchSpy.mock.calls[1][1] as RequestInit).method ?? "GET").toBe("GET");
+    });
+
+    it("shows the backend error when the download is refused", async () => {
+      const user = userEvent.setup();
+      const error = vi.spyOn(toastService, "error").mockImplementation(() => {});
+      vi.spyOn(globalThis, "fetch")
+        .mockResolvedValueOnce(
+          listResponse([makeRequest({ operations: { download: { url: DOWNLOAD_URL } } })]),
+        )
+        .mockResolvedValueOnce(
+          jsonResponse(404, { message: "No packet is available for this request." }),
+        );
+      renderPage();
+
+      await user.click(await screen.findByRole("button", { name: "Download" }));
+
+      await vi.waitFor(() =>
+        expect(error).toHaveBeenCalledWith("No packet is available for this request."),
+      );
+      expect(savedNames).toEqual([]);
+    });
   });
 });

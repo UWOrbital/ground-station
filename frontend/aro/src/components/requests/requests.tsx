@@ -1,6 +1,7 @@
 import {
   useDeletePictureRequest,
   usePictureRequests,
+  useDownloadPacket,
   type PictureRequest,
 } from "@/hooks/usePictureRequests";
 import { ApiError } from "@/lib/apiClient";
@@ -26,6 +27,7 @@ function formatDate(iso: string): string {
 function Requests() {
   const { data: requests, isPending, isError } = usePictureRequests();
   const deleteRequest = useDeletePictureRequest();
+  const downloadPacket = useDownloadPacket();
 
   /**
    * @brief Ask for confirmation, then delete a request through its advertised URL.
@@ -45,27 +47,54 @@ function Requests() {
   /**
    * @brief Render the action buttons the backend allows for a request.
    * @param request the picture request to render actions for.
-   * @return the action buttons, or a dash when none are available.
+   * @return the action buttons, or a short description when none are available.
    */
   function renderActions(request: PictureRequest) {
-    const deleteOperation = request.operations.delete;
-    if (!deleteOperation) return <span className="text-gray-400">Deletion Window Closed</span>;
+    const { delete: deleteOperation, download: downloadOperation } = request.operations;
+    const isDeleting =
+      deleteOperation && deleteRequest.isPending && deleteRequest.variables === deleteOperation.url;
+    const isDownloading =
+      downloadOperation &&
+      downloadPacket.isPending &&
+      downloadPacket.variables === downloadOperation.url;
 
-    const isDeleting = deleteRequest.isPending && deleteRequest.variables === deleteOperation.url;
     return (
       <div className="flex flex-col items-start gap-1">
-        <button
-          type="button"
-          onClick={() => handleDelete(deleteOperation.url)}
-          disabled={deleteRequest.isPending}
-          className="border border-red-600 text-red-600 px-3 py-1 rounded-lg hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {isDeleting ? "Deleting…" : "Delete"}
-        </button>
-        {deleteOperation.deletable_until && (
-          <span className="text-xs text-gray-500">
-            until {formatDate(deleteOperation.deletable_until)}
-          </span>
+        {downloadOperation && (
+          <button
+            type="button"
+            onClick={() =>
+              downloadPacket.mutate(downloadOperation.url, {
+                onError: (error) =>
+                  toastService.error(
+                    error instanceof ApiError ? error.message : "Unable to download the packet.",
+                  ),
+              })
+            }
+            disabled={downloadPacket.isPending}
+            className="border border-blue-600 text-blue-600 px-3 py-1 rounded-lg hover:bg-blue-50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isDownloading ? "Downloading…" : "Download"}
+          </button>
+        )}
+        {deleteOperation ? (
+          <>
+            <button
+              type="button"
+              onClick={() => handleDelete(deleteOperation.url)}
+              disabled={deleteRequest.isPending}
+              className="border border-red-600 text-red-600 px-3 py-1 rounded-lg hover:bg-red-50 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isDeleting ? "Deleting…" : "Delete"}
+            </button>
+            {deleteOperation.deletable_until && (
+              <span className="text-xs text-gray-500">
+                until {formatDate(deleteOperation.deletable_until)}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="text-xs text-gray-500">Deletion Window Closed</span>
         )}
       </div>
     );
