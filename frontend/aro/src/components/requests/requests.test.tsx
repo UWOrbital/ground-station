@@ -178,7 +178,7 @@ describe("Requests", () => {
     );
     renderPage();
 
-    expect(await screen.findByText("Can no longer be cancelled")).toBeInTheDocument();
+    expect(await screen.findByText("Deletion Window Closed")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
   });
 });
