@@ -114,7 +114,7 @@ function Requests() {
   return (
     <div className="flex flex-col items-center min-h-screen px-4 pt-32 pb-24">
       <div className="w-full max-w-5xl bg-white text-black rounded-lg p-6">
-        <h1 className="text-2xl font-medium text-center mb-6">My requests</h1>
+        <h1 className="text-2xl font-medium text-center mb-6">My Requests</h1>
         {content}
       </div>
     </div>

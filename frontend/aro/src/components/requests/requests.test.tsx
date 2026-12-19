@@ -170,4 +170,15 @@ describe("Requests", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Unable to load your requests.");
   });
+
+
+  it("explains why a request without a delete operation has no actions", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      listResponse([makeRequest({ operations: {} })]),
+    );
+    renderPage();
+
+    expect(await screen.findByText("Can no longer be cancelled")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete" })).not.toBeInTheDocument();
+  });
 });
