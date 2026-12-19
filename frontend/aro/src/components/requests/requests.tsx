@@ -94,7 +94,7 @@ function Requests() {
             )}
           </>
         ) : (
-          <span className="text-xs text-gray-500">Deletion Window Closed</span>
+          <span className="text-sm text-gray-500">Deletion Window Closed</span>
         )}
       </div>
     );
