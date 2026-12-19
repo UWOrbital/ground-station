@@ -193,7 +193,7 @@ wheels = [
 [[package]]
 name = "backend"
 version = "1.0.0"
-source = { editable = "." }
+source = { virtual = "." }
 dependencies = [
     { name = "alembic" },
     { name = "asyncpg" },

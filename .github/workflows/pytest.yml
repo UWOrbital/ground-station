@@ -10,6 +10,10 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
 
+    defaults:
+      run:
+        working-directory: backend
+
     strategy:
       matrix:
         python-version: ["3.12"]

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { vi } from "vitest";
+import type { AuthState } from "@/contexts/AuthContext";
 
 /**
  * @brief Build a React Query provider wrapper for hook tests.
@@ -53,10 +54,13 @@ export function tokenBody(token: string = "access-token") {
 
 /**
  * @brief Mock global fetch, answering each call by the first route whose path the URL contains.
- * @param routes map of URL substring to a response, or a function producing one per call.
+ * @param routes map of URL substring to a response, or a function producing one (or a
+ *     promise of one, to hold the request open) per call.
  * @return the fetch spy, for asserting on calls.
  */
-export function mockFetchByPath(routes: Record<string, Response | (() => Response)>) {
+export function mockFetchByPath(
+  routes: Record<string, Response | (() => Response | Promise<Response>)>,
+) {
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
     const url = String(input);
     const path = Object.keys(routes).find((key) => url.includes(key));
@@ -73,4 +77,23 @@ export function mockFetchByPath(routes: Record<string, Response | (() => Respons
  */
 export function calledUrls(fetchSpy: { mock: { calls: unknown[][] } }): string[] {
   return fetchSpy.mock.calls.map((call) => String(call[0]));
+}
+
+/**
+ * @brief Build a full AuthState for tests that mock `useAuth`.
+ *
+ * Defaults to a settled, signed-out state with no-op actions.
+ *
+ * @param overrides the fields to change from the defaults.
+ * @return a complete AuthState.
+ */
+export function fakeAuthState(overrides: Partial<AuthState> = {}): AuthState {
+  return {
+    status: "signedOut",
+    user: null,
+    recheck: vi.fn(),
+    login: vi.fn(),
+    logout: vi.fn(),
+    ...overrides,
+  };
 }

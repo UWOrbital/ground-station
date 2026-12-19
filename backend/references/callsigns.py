@@ -1,13 +1,16 @@
 import csv
+from pathlib import Path
 
 from app.data.models.aro_user_models import AROUserCallsigns
 
 
 def callsigns() -> list[AROUserCallsigns]:
     """
-    Returns the list of callsigns
+    Returns the list of callsigns, read from the bundled CSV.
+
+    :return: one model instance per CSV row.
     """
-    with open("backend/references/csvs/callsigns.csv", newline="") as csvfile:
+    with open(Path(__file__).parent / "csvs" / "callsigns.csv", newline="") as csvfile:
         file = csv.reader(csvfile)
         entries = []
         for row in file:

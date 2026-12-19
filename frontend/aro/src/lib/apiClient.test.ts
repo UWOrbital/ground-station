@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { ApiError, authFetch, authHeaders, errorMessage, refreshAccessToken } from "./apiClient";
+import {
+  ApiError,
+  authFetch,
+  authHeaders,
+  errorMessage,
+  parseOrThrow,
+  refreshAccessToken,
+  setUnauthorizedHandler,
+  shouldRetry,
+} from "./apiClient";
 import { accessTokenStore } from "./authToken";
 import { calledUrls, jsonResponse, mockFetchByPath, tokenBody } from "@/hooks/testUtils";
 
@@ -17,6 +26,7 @@ const authHeaderOf = (fetchSpy: { mock: { calls: unknown[][] } }, n: number) =>
 beforeEach(() => {
   vi.restoreAllMocks();
   accessTokenStore.clear();
+  setUnauthorizedHandler(null);
 });
 
 describe("authHeaders", () => {
@@ -241,6 +251,29 @@ describe("errorMessage", () => {
     expect(errorMessage({ detail: "boom" }, 500)).toBe("boom");
   });
 
+  it("reads the first validation message from a 422 detail list", () => {
+    expect(
+      errorMessage(
+        {
+          detail: [
+            {
+              type: "less_than_equal",
+              loc: ["body", "latitude"],
+              msg: "Input should be less than or equal to 90",
+            },
+            { type: "decimal_max_places", loc: ["body", "longitude"], msg: "second" },
+          ],
+        },
+        422,
+      ),
+    ).toBe("Input should be less than or equal to 90");
+  });
+
+  it("falls back when a detail list has no usable message", () => {
+    expect(errorMessage({ detail: [] }, 422)).toBe("Request failed: 422");
+    expect(errorMessage({ detail: [{ loc: ["body"] }] }, 422)).toBe("Request failed: 422");
+  });
+
   it("reads a top-level message from a custom backend error", () => {
     expect(errorMessage({ message: "This picture request can no longer be deleted." }, 409)).toBe(
       "This picture request can no longer be deleted.",
@@ -259,5 +292,46 @@ describe("errorMessage", () => {
   it("falls back to the status code", () => {
     expect(errorMessage({}, 502)).toBe("Request failed: 502");
     expect(errorMessage(null, 502)).toBe("Request failed: 502");
+  });
+});
+
+describe("parseOrThrow", () => {
+  it("on a 401 drops the token, notifies the handler and throws", async () => {
+    signIn();
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+
+    const err = await parseOrThrow(jsonResponse(401)).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(ApiError);
+    expect((err as ApiError).status).toBe(401);
+    expect(onUnauthorized).toHaveBeenCalledTimes(1);
+    expect(accessTokenStore.get()).toBeNull();
+  });
+
+  it("still throws on a 401 when no handler is registered", async () => {
+    await expect(parseOrThrow(jsonResponse(401))).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it("throws other errors without signing the user out", async () => {
+    signIn();
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+
+    await expect(parseOrThrow(jsonResponse(500, { detail: "boom" }))).rejects.toThrow("boom");
+    expect(onUnauthorized).not.toHaveBeenCalled();
+    expect(accessTokenStore.get()).toBe("old-token");
+  });
+});
+
+describe("shouldRetry", () => {
+  it("retries failures up to 3 times", () => {
+    expect(shouldRetry(2, new ApiError(500, "boom"))).toBe(true);
+    expect(shouldRetry(2, new Error("network"))).toBe(true);
+    expect(shouldRetry(3, new ApiError(500, "boom"))).toBe(false);
+  });
+
+  it("never retries a 401", () => {
+    expect(shouldRetry(0, new ApiError(401, "Not authenticated"))).toBe(false);
   });
 });

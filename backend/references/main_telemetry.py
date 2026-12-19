@@ -1,13 +1,16 @@
 import csv
+from pathlib import Path
 
 from app.data.models.main_models import MainTelemetry
 
 
 def main_telemetry() -> list[MainTelemetry]:
     """
-    Returns the list of main telemetry
+    Returns the list of main telemetry, read from the bundled CSV.
+
+    :return: one model instance per CSV row.
     """
-    with open("backend/references/csvs/telemetry.csv", newline="") as csvfile:
+    with open(Path(__file__).parent / "csvs" / "telemetry.csv", newline="") as csvfile:
         file = csv.reader(csvfile)
         return [
             MainTelemetry(
