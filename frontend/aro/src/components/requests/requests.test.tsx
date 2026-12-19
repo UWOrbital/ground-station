@@ -20,8 +20,8 @@ function makeRequest(overrides: Partial<PictureRequest> = {}): PictureRequest {
   return {
     id: "aaaa",
     aro_id: "user",
-    latitude: 43.47,
-    longitude: -80.54,
+    latitude: "43.470",
+    longitude: "-80.540",
     created_on: "2026-01-01T00:00:00Z",
     request_sent_to_obc_on: null,
     pic_taken_on: null,
@@ -75,7 +75,7 @@ describe("Requests", () => {
           },
         }),
         // Pending and inside its deadline, but no delete operation: must not be deletable.
-        makeRequest({ id: "bbbb", latitude: 10, operations: {} }),
+        makeRequest({ id: "bbbb", latitude: "10.000", operations: {} }),
       ]),
     );
     renderPage();
@@ -207,7 +207,7 @@ describe("Requests", () => {
         listResponse([
           makeRequest({ id: "aaaa", operations: { download: { url: DOWNLOAD_URL } } }),
           // Has a packet id, but no download operation: must not be downloadable.
-          makeRequest({ id: "bbbb", latitude: 10, packet_id: "pppp", operations: {} }),
+          makeRequest({ id: "bbbb", latitude: "10.000", packet_id: "pppp", operations: {} }),
         ]),
       );
       renderPage();

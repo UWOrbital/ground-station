@@ -32,8 +32,6 @@ export interface PictureRequest {
   operations: Record<string, OperationLink>;
 }
 
-const PICTURE_REQUESTS_QUERY_KEY = "picture-requests";
-
 interface PictureRequestsResponse {
   data: PictureRequest[];
   operations: Record<string, OperationLink>;
@@ -139,7 +137,7 @@ export const useDeletePictureRequest = () => {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: deletePictureRequest,
-    onSettled: () => queryClient.invalidateQueries({ queryKey: [PICTURE_REQUESTS_QUERY_KEY] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PICTURE_REQUESTS_QUERY_KEY }),
   });
 };
 
