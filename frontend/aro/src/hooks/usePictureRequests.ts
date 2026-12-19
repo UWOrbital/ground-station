@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { API_BASE_URL, authFetch, parseOrThrow } from "@/lib/apiClient";
+import { API_BASE_URL, authFetch, parseOrThrow, throwIfError } from "@/lib/apiClient";
 import type { AROCommandStatus } from "@/types";
 
 /**
@@ -114,3 +114,67 @@ export const useCreatePictureRequest = () => {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: PICTURE_REQUESTS_QUERY_KEY }),
   });
 };
+
+/**
+ * @brief Delete a picture request through the URL the backend advertised for it.
+ * @param url the request's `operations.delete.url`.
+ * @throws ApiError when the backend refuses the delete (e.g. the window has closed).
+ */
+async function deletePictureRequest(url: string): Promise<void> {
+  await throwIfError(await authFetch(url, { method: "DELETE" }));
+}
+
+/**
+ * @brief Mutation hook deleting a picture request and refreshing the request list.
+ *
+ * Takes the `operations.delete.url` from a {@link PictureRequest} rather than an
+ * id, so whether a request is deletable is decided only by the backend. The list
+ * is refetched even when the delete fails, so stale operations disappear.
+ *
+ * @return useMutation result object; call `mutate(request.operations.delete.url)`.
+ */
+export const useDeletePictureRequest = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: deletePictureRequest,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: PICTURE_REQUESTS_QUERY_KEY }),
+  });
+};
+
+/**
+ * @brief Pull the filename out of a Content-Disposition header.
+ * @param header the raw header value, or null when absent.
+ * @param fallback the name to use when the header carries none.
+ * @return the filename to save the download as.
+ */
+export function filenameFromDisposition(header: string | null, fallback: string): string {
+  const match = header?.match(/filename="?([^";]+)"?/i);
+  return match ? match[1] : fallback;
+}
+
+/**
+ * @brief Download a request's uplink packet through the URL the backend advertised.
+ * @param url the request's `operations.download.url`.
+ * @throws ApiError when the backend refuses the download.
+ */
+async function downloadPacket(url: string): Promise<void> {
+  const res = await authFetch(url);
+  await throwIfError(res);
+  const blob = await res.blob();
+  const filename = filenameFromDisposition(res.headers.get("Content-Disposition"), "packet.bin");
+
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
+/**
+ * @brief Mutation hook downloading a picture request's uplink packet.
+ * @return useMutation result object; call `mutate(request.operations.download.url)`.
+ */
+export const useDownloadPacket = () => useMutation({ mutationFn: downloadPacket });

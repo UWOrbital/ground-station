@@ -13,6 +13,7 @@ import Home from "./components/Home.tsx";
 import PageNotFound from "./components/PageNotFound.tsx";
 import Gallery from "./components/profile/photo-gallery/gallery.tsx";
 import ProfileForm from "./components/profile/profile-form/profile-form.tsx";
+import Requests from "./components/requests/requests.tsx";
 import ProtectedRoute from "./components/ProtectedRoute.tsx";
 import { AuthProvider } from "./contexts/AuthContext.tsx";
 
@@ -30,7 +31,6 @@ function App() {
         {/* <Route path="*" element={<Dashboard />} />
         <Route path="/commands" element={<Commands />} />
         <Route path="/new-request" element={<NewRequestForm />} />
-        <Route path="/requests" element={<Requests />} />
         <Route path="/profile" element={<Profile />} />*/}
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />
@@ -41,6 +41,7 @@ function App() {
         {/* Pages that need a signed-in user */}
         <Route element={<ProtectedRoute />}>
           <Route path="/new-request" element={<NewRequestForm />} />
+          <Route path="/requests" element={<Requests />} />
           <Route path="/profile/gallery" element={<Gallery />} />
           <Route path="/profile/settings" element={<ProfileForm />} />
         </Route>
