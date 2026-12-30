@@ -1,4 +1,4 @@
-module state-machine
+module state-manager
 
 go 1.25.4
 
