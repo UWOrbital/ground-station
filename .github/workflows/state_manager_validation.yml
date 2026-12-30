@@ -6,9 +6,11 @@ on:
       - main
     paths:
       - 'state-manager/**'
+      - '.github/workflows/state_manager_validation.yml'
   pull_request:
     paths:
       - 'state-manager/**'
+      - '.github/workflows/state_manager_validation.yml'
 
 jobs:
   go-test:
