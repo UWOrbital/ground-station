@@ -1,0 +1,41 @@
+name: Validate state manager
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'state-manager/**'
+  pull_request:
+    paths:
+      - 'state-manager/**'
+
+jobs:
+  go-test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: state-manager
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: state-manager/go.mod
+          cache-dependency-path: state-manager/go.sum
+
+      - name: Download dependencies
+        run: go mod download
+
+      - name: Run build
+        run: go build ./...
+
+      - name: Run vet
+        run: go vet ./...
+
+      - name: Run tests
+        run: go test ./...
