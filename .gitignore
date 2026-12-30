@@ -44,6 +44,7 @@
 
 # Kernel Module Compile Results
 *.mod*
+!/state-manager/go.mod
 *.cmd
 .tmp_versions/
 modules.order
